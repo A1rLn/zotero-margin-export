@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="#-v100-核心亮点">核心亮点</a> ·
+  <a href="#-v110-核心亮点">核心亮点</a> ·
   <a href="#-工作原理动画演示">工作原理</a> ·
   <a href="#-效果预览">效果预览</a> ·
   <a href="#-环境要求与组件说明">依赖组件</a> ·
@@ -34,25 +34,26 @@
 
 ---
 
-## ✨ v1.0.0 核心亮点
+## ✨ v1.1.0 核心亮点
 
 Zotero 原生导出的 PDF 批注有一个常见痛点：**便签注释（Sticky Note）默认是折叠图标**，导出发给导师、同学或拷到 iPad / 微信后，不点开根本看不到写的内容。
 
 `zotero-margin-export` 用极简纯本地矢量方案一次解决：
 
-- **🎯 符合直觉的混合排版**：**高亮、下划线、新增文字、手绘笔画**全部**原地保留**在原位置；**只有便签注释**才自动在页面右侧加宽白边栏并展开成卡片（没有便签的页面完全不加宽）。
-- **🔒 100% 只读快照，零锁库风险**：临时复制 `zotero.sqlite`（含 WAL / journal）并以只读模式打开，**Zotero 运行中也随时可导**，绝不修改原数据库与原 PDF。
-- **🧩 跨平台自动探测，零配置上手**：自动解析 Zotero `prefs.js`（Windows / macOS / Linux）定位数据目录与链接附件目录；自动探测系统中文字体（微软雅黑 / 苹方 / Noto CJK）。
-- **✨ 出版级侧边栏细节**：小号编号圆点 + 半透明细虚线折线引线 + 圆角白色卡片 + 多条自动避撞与拥挤自动缩字 + 中文避头点换行（不会出现孤立句号掉行）+ 自动过滤 `□` 乱码符号。
-- **⚡ 离线、极轻、免 Key、免 MCP**：**唯一依赖 `PyMuPDF`**，不依赖任何 Zotero 插件或外部 API，也不受 MCP 插件接口 Bug 影响；支持**单篇导出**与**按分类批量导出**。
+- **🎯 符合直觉的混合排版**：**高亮、下划线、区域框 (`type=3`)、新增文字（含旋转角度 `rotation`）、手绘笔画**全部**原地保留**；**便签注释**与带评论区域框自动展开到右侧白边栏（没有卡片的页面完全不加宽）。
+- **📑 自动写入批注页书签目录（TOC）**：长论文打开左侧大纲栏一点直达所有记过批注的页面（保留原 PDF 已有目录；可加 `--no-toc` 关闭）。
+- **📝 零成本导出 `*.notes.md` 批注汇总（`--export-md`）**：按页码阅读顺序导出高亮原句、颜色/标签、评论，并附带 `zotero://open-pdf/...` 一键回跳链接！
+- **🎨 颜色/标签筛选 + 双列防挤右栏 + 增量跳过**：支持 `--colors red,yellow`、`--tags 重点`；单页便签过于密集（字号 `< 7.5 pt`）时**自动拓展为双列右栏**；批量重跑加 `--skip-unchanged` 秒跳过未改动文件。
+- **🔒 100% 只读快照 & 跨平台零配置**：临时复制 `zotero.sqlite`（含 WAL / journal）只读打开，Zotero 运行中随时可导；自动解析 `prefs.js` 与系统中文字体，**唯一依赖 `PyMuPDF`**。
 
-| Zotero 标注类型 | 默认导出位置 | 可选展开 |
+| Zotero 标注类型 | 默认导出位置 | 可选开关 |
 | :--- | :---: | :---: |
-| **高亮文本 (`type=1`)** | 原文半透明高亮 | 加 `--include-commented-highlights` / `--all-highlights-in-sidebar` 可拉到右栏 |
+| **高亮文本 (`type=1`)** | 原文半透明高亮 | `--include-commented-highlights` / `--all-highlights-in-sidebar` |
 | **下划线文本 (`type=5`)** | 原文下方清晰彩色下划线 | 同上 |
-| **新增文字 (`type=6`)** | 原位置、原字号、原颜色渲染 | — |
+| **区域截图框 (`type=3`)** | 原位置彩色虚线框 | 附带评论时自动拉出侧边卡片 |
+| **新增文字 (`type=6`)** | 原位置、原字号、原颜色、**原旋转角度** | — |
 | **手写笔 (`type=4`)** | 原位置原始矢量笔画 | — |
-| **便签 / 笔记注释 (`type=2`)** | **右侧自动加宽批注栏卡片** | 默认展开，无需点开 |
+| **便签 / 笔记注释 (`type=2`)** | **右侧自动加宽批注栏卡片**（密集自动双列） | 默认展开，无需点开 |
 
 ---
 
@@ -138,14 +139,14 @@ python scripts/run_export.py list
 python scripts/run_export.py list --collection "PolarDepth_GS"
 python scripts/run_export.py list --query "NeRSP"
 
-# 2. 导出单篇 PDF（并生成第 1 页预览图用于抽检）
-python scripts/run_export.py export --query "NeRSP" --out "./NeRSP.annotated.pdf" --preview-pages "1"
+# 2. 导出单篇 PDF + Markdown 批注汇总（含 Zotero 回跳链接）+ 预览图
+python scripts/run_export.py export --query "NeRSP" --out "./NeRSP.annotated.pdf" --export-md --preview-pages "1"
 
-# 3. 按分类批量导出（或用 --all 导出全部带批注 PDF）
-python scripts/run_export.py export --collection "Tier 1" --out-dir "./exported"
+# 3. 按分类批量增量导出（跳过未改动文件）
+python scripts/run_export.py export --collection "Tier 1" --out-dir "./exported" --export-md --skip-unchanged
 
-# 4. 进阶开关：把带评论的高亮/下划线也拉出侧边栏 + 统一全页宽度
-python scripts/run_export.py export --query "NeRSP" --out "./out.pdf" --include-commented-highlights --uniform-width
+# 4. 按颜色/标签筛选 + 带评论高亮展开 + 统一全页宽度
+python scripts/run_export.py export --query "NeRSP" --out "./red.pdf" --colors red,yellow --tags 重点 --include-commented-highlights --uniform-width
 ```
 
 | 子命令 | 作用 |

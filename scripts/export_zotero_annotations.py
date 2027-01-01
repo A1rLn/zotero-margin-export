@@ -7,13 +7,21 @@
 # ///
 """Export Zotero PDF annotations into standalone PDFs without modifying Zotero data.
 
-Default rendering layout:
+Default rendering layout (v1.1.0):
   - Highlight (type=1): rendered in place on the original text.
   - Underline (type=5): rendered in place beneath the original text.
-  - Free-text / Add Text (type=6): rendered in place at its original box, size, and color.
+  - Area / Image box (type=3): rendered in place as a dashed frame (comment expands to sidebar).
+  - Free-text / Add Text (type=6): rendered in place at its original box, size, color, and rotation.
   - Ink drawing (type=4): rendered in place with original strokes.
   - Sticky Note (type=2): expanded into an auto-widened right-margin sidebar with
-    numbered anchor pins, soft elbow connectors, and collision-free callout cards.
+    numbered anchor pins, soft elbow connectors, collision-free callout cards, and
+    automatic two-column expansion on very dense pages.
+
+Also supports:
+  - Automatic PDF bookmarks / TOC for all annotated pages (enabled by default).
+  - Optional Markdown summary export (--export-md) with zotero:// backlinks.
+  - Optional color (--colors) and tag (--tags) filtering.
+  - Optional incremental batch skipping (--skip-unchanged).
 
 Reads a temporary read-only snapshot of zotero.sqlite so it is safe while Zotero is running.
 """
@@ -21,6 +29,7 @@ Reads a temporary read-only snapshot of zotero.sqlite so it is safe while Zotero
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -34,10 +43,23 @@ from typing import Any
 TYPE_LABELS = {
     1: "高亮",
     2: "便签",
+    3: "区域框",
     4: "手绘",
     5: "下划线",
     6: "文字",
 }
+
+ZOTERO_COLOR_PALETTE: dict[str, tuple[str, str]] = {
+    "yellow": ("#ffd400", "🟡 黄色"),
+    "red": ("#ff6666", "🔴 红色"),
+    "green": ("#5fb236", "🟢 绿色"),
+    "blue": ("#2ea8e5", "🔵 蓝色"),
+    "purple": ("#a28ae5", "🟣 紫色"),
+    "magenta": ("#e56eee", "🩷 玫红"),
+    "orange": ("#f19837", "🟠 橙色"),
+    "gray": ("#aaaaaa", "⚪ 灰色"),
+}
+_COLOR_ALIASES = {"grey": "gray", "pink": "magenta", "cyan": "blue"}
 
 _NO_LINE_START = set("，。；：！？、）】》」』”’.,;:!?)")
 _PREF_RE = re.compile(r'user_pref\(\s*"([^"]+)"\s*,\s*"((?:\\.|[^"\\])*)"\s*\)\s*;')
@@ -67,6 +89,93 @@ def darken(rgb: tuple[float, float, float], factor: float = 0.72) -> tuple[float
         max(0.0, min(1.0, rgb[1] * factor)),
         max(0.0, min(1.0, rgb[2] * factor)),
     )
+
+
+def nearest_color_name(hex_color: str | None) -> str:
+    rgb = hex_to_rgb(hex_color)
+    best_name = "yellow"
+    best_dist = 1e9
+    for name, (pal_hex, _label) in ZOTERO_COLOR_PALETTE.items():
+        prgb = hex_to_rgb(pal_hex)
+        d = sum((a - b) ** 2 for a, b in zip(rgb, prgb))
+        if d < best_dist:
+            best_dist = d
+            best_name = name
+    return best_name
+
+
+def color_display_label(hex_color: str | None) -> str:
+    if hex_color:
+        low = hex_color.strip().lower()
+        for _name, (pal_hex, label) in ZOTERO_COLOR_PALETTE.items():
+            if low == pal_hex:
+                return label
+    name = nearest_color_name(hex_color)
+    return f"{ZOTERO_COLOR_PALETTE[name][1]} ({hex_color})" if hex_color else ZOTERO_COLOR_PALETTE[name][1]
+
+
+def parse_csv_arg(expr: str | None) -> list[str]:
+    if not expr:
+        return []
+    return [tok.strip() for tok in expr.split(",") if tok.strip()]
+
+
+def filter_annotations(
+    annotations: list[dict[str, Any]],
+    *,
+    colors: list[str] | None = None,
+    tags: list[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Filter annotations by color names/hex codes and/or tags (case-insensitive)."""
+    norm_colors: set[str] = set()
+    for c in colors or []:
+        low = c.strip().lower()
+        low = _COLOR_ALIASES.get(low, low)
+        if low:
+            norm_colors.add(low)
+    norm_tags = {t.strip().lower() for t in (tags or []) if t.strip()}
+
+    if not norm_colors and not norm_tags:
+        return list(annotations)
+
+    out: list[dict[str, Any]] = []
+    for ann in annotations:
+        if norm_colors:
+            raw_hex = str(ann.get("color") or "").strip().lower()
+            cname = nearest_color_name(raw_hex)
+            if raw_hex not in norm_colors and cname not in norm_colors:
+                continue
+        if norm_tags:
+            ann_tags = {str(t).strip().lower() for t in ann.get("tags", [])}
+            if not (ann_tags & norm_tags):
+                continue
+        out.append(ann)
+    return out
+
+
+def compute_export_signature(annotations: list[dict[str, Any]], options: dict[str, Any]) -> str:
+    """Compute a deterministic SHA-256 signature for incremental --skip-unchanged exports."""
+    payload = {
+        "options": options,
+        "annotations": [
+            {
+                "key": a.get("key"),
+                "type": a.get("type"),
+                "date_modified": a.get("date_modified"),
+                "quote": a.get("quote"),
+                "comment": a.get("comment"),
+                "color": a.get("color"),
+                "tags": sorted(a.get("tags", [])),
+                "page_index": a.get("page_index"),
+                "rects": a.get("rects"),
+                "rotation": a.get("rotation", 0),
+                "font_size": a.get("font_size", 10.0),
+            }
+            for a in annotations
+        ],
+    }
+    blob = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(blob).hexdigest()
 
 
 def sanitize_text(text: str) -> str:
@@ -111,7 +220,6 @@ def wrap_lines_with_measure(
 
 
 def parse_zotero_prefs(prefs_path: Path) -> dict[str, str]:
-    """Extract string preferences from a Zotero profile prefs.js file."""
     out: dict[str, str] = {}
     if not prefs_path.exists():
         return out
@@ -138,7 +246,6 @@ def _profile_roots() -> list[Path]:
 
 
 def discover_zotero_prefs() -> dict[str, str]:
-    """Read preferences from the newest Zotero profile prefs.js found on this machine."""
     candidates: list[Path] = []
     for root in _profile_roots():
         if root.is_dir():
@@ -150,7 +257,6 @@ def discover_zotero_prefs() -> dict[str, str]:
 
 
 def detect_zotero_data_dir(explicit: str | None = None) -> tuple[Path, str | None]:
-    """Return (zotero_data_dir, linked_attachment_base_dir)."""
     prefs = discover_zotero_prefs()
     base_attach = prefs.get("extensions.zotero.baseAttachmentPath") or None
 
@@ -165,31 +271,26 @@ def detect_zotero_data_dir(explicit: str | None = None) -> tuple[Path, str | Non
     if pref_dir and (Path(pref_dir) / "zotero.sqlite").exists():
         return Path(pref_dir).resolve(), base_attach
 
-    fallback = Path.home() / "Zotero"
-    return fallback, base_attach
+    return Path.home() / "Zotero", base_attach
 
 
 def detect_cjk_fonts(
     explicit_regular: str | None = None,
     explicit_bold: str | None = None,
 ) -> tuple[str | None, str | None]:
-    """Locate regular and bold CJK TTF/TTC font paths across Windows, macOS, and Linux."""
     if explicit_regular and Path(explicit_regular).exists():
         bold = explicit_bold if (explicit_bold and Path(explicit_bold).exists()) else explicit_regular
         return explicit_regular, bold
 
     win_dir = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
     pairs: list[tuple[Path, Path]] = [
-        # Windows
         (win_dir / "msyh.ttc", win_dir / "msyhbd.ttc"),
         (win_dir / "simhei.ttf", win_dir / "simhei.ttf"),
         (win_dir / "simsun.ttc", win_dir / "simhei.ttf"),
-        # macOS
         (Path("/System/Library/Fonts/PingFang.ttc"), Path("/System/Library/Fonts/PingFang.ttc")),
         (Path("/System/Library/Fonts/Hiragino Sans GB.ttc"), Path("/System/Library/Fonts/Hiragino Sans GB.ttc")),
         (Path("/System/Library/Fonts/STHeiti Light.ttc"), Path("/System/Library/Fonts/STHeiti Medium.ttc")),
         (Path("/Library/Fonts/Arial Unicode.ttf"), Path("/Library/Fonts/Arial Unicode.ttf")),
-        # Linux
         (Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"), Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc")),
         (Path("/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc"), Path("/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc")),
         (Path("/usr/share/fonts/truetype/wqy/wqy-microhei.ttc"), Path("/usr/share/fonts/truetype/wqy/wqy-microhei.ttc")),
@@ -202,7 +303,6 @@ def detect_cjk_fonts(
 
 
 def parse_page_expr(expr: str, total_pages: int) -> list[int]:
-    """Parse 1-based page expression like '1,2,4-6' or 'all' into sorted 0-based indices."""
     s = expr.strip().lower()
     if s in ("all", "*"):
         return list(range(total_pages))
@@ -231,6 +331,78 @@ def slugify_filename(text: str, max_len: int = 64) -> str:
     return cleaned[:max_len].strip(" ._") or "annotated_paper"
 
 
+def build_notes_markdown(
+    *,
+    title: str,
+    attachment_key: str,
+    source_pdf: str,
+    annotations: list[dict[str, Any]],
+) -> str:
+    """Build Obsidian/Notion-ready Markdown summary with clickable zotero:// backlinks."""
+    by_page: dict[int, list[dict[str, Any]]] = {}
+    for ann in annotations:
+        by_page.setdefault(int(ann["page_index"]) + 1, []).append(ann)
+
+    lines: list[str] = [
+        "---",
+        f'title: "{title.replace(chr(34), chr(39))}"',
+        f'attachment_key: "{attachment_key}"',
+        f'source_pdf: "{source_pdf.replace(chr(92), "/")}"',
+        f"annotations_exported: {len(annotations)}",
+        'generated_by: "zotero-margin-export v1.1.0"',
+        "---",
+        "",
+        f"# {title}",
+        "",
+    ]
+    if not annotations:
+        lines.append("*（当前筛选条件下无匹配批注）*")
+        return "\n".join(lines) + "\n"
+
+    for pnum in sorted(by_page):
+        page_anns = by_page[pnum]
+        jump_url = f"zotero://open-pdf/library/items/{attachment_key}?page={pnum}"
+        lines.extend([f"## Page {pnum} ([打开 Zotero 第 {pnum} 页]({jump_url}))", ""])
+        for ann in page_anns:
+            t = int(ann["type"])
+            tlabel = TYPE_LABELS.get(t, str(t))
+            clabel = color_display_label(ann.get("color"))
+            tags_str = ""
+            if ann.get("tags"):
+                tags_str = " · " + " ".join(f"`#{tg}`" for tg in ann["tags"])
+            lines.append(f"### {clabel} · {tlabel}{tags_str} · [跳转]({jump_url})")
+            lines.append("")
+            quote = (ann.get("quote") or "").strip()
+            comment = (ann.get("comment") or "").strip()
+            if quote:
+                for qline in quote.splitlines():
+                    lines.append(f"> {qline}")
+                lines.append("")
+            if comment:
+                lines.extend([comment, ""])
+            elif t == 4:
+                lines.extend(["*（手绘笔画标注）*", ""])
+            elif t == 3 and not quote:
+                lines.extend(["*（区域截图框标注）*", ""])
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def _load_state(state_path: Path) -> dict[str, Any]:
+    if not state_path.exists():
+        return {}
+    try:
+        return json.loads(state_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _save_state(state_path: Path, state: dict[str, Any]) -> None:
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = state_path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(state_path)
+
+
 # ---------------------------------------------------------------------------
 # Read-only Zotero SQLite helpers
 # ---------------------------------------------------------------------------
@@ -253,6 +425,18 @@ def _open_ro(db_copy: Path) -> sqlite3.Connection:
     con = sqlite3.connect(f"file:{db_copy}?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
     return con
+
+
+def _table_exists(con: sqlite3.Connection, table_name: str) -> bool:
+    row = con.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table_name,)
+    ).fetchone()
+    return row is not None
+
+
+def _column_exists(con: sqlite3.Connection, table_name: str, column_name: str) -> bool:
+    rows = con.execute(f"PRAGMA table_info({table_name})").fetchall()
+    return any(str(r["name"]) == column_name for r in rows)
 
 
 def _get_item_title_map(con: sqlite3.Connection) -> dict[int, str]:
@@ -297,6 +481,23 @@ def _get_collection_paths(con: sqlite3.Connection) -> tuple[dict[int, str], dict
     return col_path_by_id, item_cols
 
 
+def _get_item_tags_map(con: sqlite3.Connection) -> dict[int, list[str]]:
+    if not (_table_exists(con, "itemTags") and _table_exists(con, "tags")):
+        return {}
+    rows = con.execute(
+        """
+        SELECT it.itemID, t.name
+        FROM itemTags it
+        JOIN tags t ON it.tagID = t.tagID
+        ORDER BY t.name
+        """
+    ).fetchall()
+    out: dict[int, list[str]] = {}
+    for r in rows:
+        out.setdefault(int(r["itemID"]), []).append(str(r["name"]))
+    return out
+
+
 def resolve_pdf_path(
     raw_path: str | None,
     storage_dir: Path,
@@ -306,13 +507,10 @@ def resolve_pdf_path(
     if not raw_path:
         return None
     if raw_path.startswith("storage:"):
-        fname = raw_path[len("storage:") :]
-        return storage_dir / attachment_key / fname
+        return storage_dir / attachment_key / raw_path[len("storage:") :]
     if raw_path.startswith("attachments:"):
         rel = raw_path[len("attachments:") :]
-        if base_attach_dir:
-            return Path(base_attach_dir) / rel
-        return Path(rel)
+        return (Path(base_attach_dir) / rel) if base_attach_dir else Path(rel)
     return Path(raw_path)
 
 
@@ -367,7 +565,12 @@ def list_annotated_attachments(
 
         if col_q and not any(col_q in c.lower() for c in cols):
             continue
-        if text_q and text_q not in title.lower() and text_q not in raw_path.lower() and text_q not in str(r["attachment_key"]).lower():
+        if (
+            text_q
+            and text_q not in title.lower()
+            and text_q not in raw_path.lower()
+            and text_q not in str(r["attachment_key"]).lower()
+        ):
             continue
 
         results.append(
@@ -388,9 +591,13 @@ def list_annotated_attachments(
 def load_annotations(db_copy: Path, attachment_key: str) -> list[dict[str, Any]]:
     con = _open_ro(db_copy)
     try:
+        tags_map = _get_item_tags_map(con)
+        has_mod = _column_exists(con, "items", "dateModified")
+        mod_col = "i.dateModified" if has_mod else "''"
         rows = con.execute(
-            """
-            SELECT i.key AS ann_key, a.type, a.text, a.comment, a.color, a.pageLabel, a.sortIndex, a.position
+            f"""
+            SELECT i.itemID AS ann_id, i.key AS ann_key, {mod_col} AS date_modified,
+                   a.type, a.text, a.comment, a.color, a.pageLabel, a.sortIndex, a.position
             FROM itemAnnotations a
             JOIN items i ON a.itemID = i.itemID
             JOIN items p ON a.parentItemID = p.itemID
@@ -409,23 +616,29 @@ def load_annotations(db_copy: Path, attachment_key: str) -> list[dict[str, Any]]
         ann_type = int(r["type"])
         comment = (r["comment"] or "").strip()
         quote = (r["text"] or "").strip()
+        rects = pos.get("rects", [])
         if ann_type in (1, 2, 5, 6) and not comment and not quote:
+            continue
+        if ann_type == 3 and not rects and not comment:
             continue
         if ann_type == 4 and not pos.get("paths"):
             continue
         out.append(
             {
                 "key": str(r["ann_key"]),
+                "date_modified": str(r["date_modified"] or ""),
                 "type": ann_type,
                 "quote": quote,
                 "comment": comment,
                 "color": str(r["color"] or "#ffd400"),
+                "tags": tags_map.get(int(r["ann_id"]), []),
                 "page_label": r["pageLabel"],
                 "page_index": int(pos.get("pageIndex", 0)),
-                "rects": pos.get("rects", []),
+                "rects": rects,
                 "paths": pos.get("paths", []),
                 "stroke_width": float(pos.get("width", 1.8)),
                 "font_size": float(pos.get("fontSize", 10.0)),
+                "rotation": int(pos.get("rotation", 0) or 0),
             }
         )
     return out
@@ -441,8 +654,77 @@ def _load_fonts(pymupdf: Any, regular_path: str | None, bold_path: str | None) -
         reg = pymupdf.Font(fontfile=regular_path)
         bld = pymupdf.Font(fontfile=bold_path if (bold_path and Path(bold_path).exists()) else regular_path)
         return reg, bld, "zme_reg", "zme_bld"
-    # Fallback built-in CJK font in PyMuPDF if no system font file is discovered
     return pymupdf.Font("china-ss"), pymupdf.Font("china-ss"), "china-ss", "china-ss"
+
+
+def _draw_rotated_free_text(
+    pymupdf: Any,
+    dpage: Any,
+    rc: Any,
+    text: str,
+    font_reg: Any,
+    reg_name: str,
+    font_size: float,
+    text_col: tuple[float, float, float],
+    rotation: int,
+) -> None:
+    rot = rotation % 360
+    dpage.draw_rect(rc, color=None, fill=(1.0, 1.0, 1.0), fill_opacity=0.65)
+    if rot not in (0, 90, 180, 270):
+        # Snap unusual arbitrary angles with morph around box center
+        box_w, box_h = max(20.0, rc.width), max(12.0, rc.height)
+        fs = max(6.0, min(18.0, font_size))
+        lines = wrap_lines_with_measure(text, lambda s: font_reg.text_length(s, fontsize=fs), box_w - 2.0)
+        line_h = fs * 1.32
+        while len(lines) * line_h > box_h + 2.0 and fs > 5.5:
+            fs -= 0.4
+            line_h = fs * 1.32
+            lines = wrap_lines_with_measure(text, lambda s: font_reg.text_length(s, fontsize=fs), box_w - 2.0)
+        pivot = pymupdf.Point((rc.x0 + rc.x1) / 2.0, (rc.y0 + rc.y1) / 2.0)
+        mat = pymupdf.Matrix(-rot)
+        cur_y = rc.y0 + fs
+        for ln in lines:
+            dpage.insert_text(
+                pymupdf.Point(rc.x0 + 1.0, cur_y),
+                ln,
+                fontname=reg_name,
+                fontsize=fs,
+                color=text_col,
+                morph=(pivot, mat),
+            )
+            cur_y += line_h
+        return
+
+    swapped = rot in (90, 270)
+    flow_w = max(20.0, rc.height if swapped else rc.width)
+    flow_h = max(12.0, rc.width if swapped else rc.height)
+    fs = max(6.0, min(18.0, font_size))
+    lines = wrap_lines_with_measure(text, lambda s: font_reg.text_length(s, fontsize=fs), flow_w - 2.0)
+    line_h = fs * 1.32
+    while len(lines) * line_h > flow_h + 2.0 and fs > 5.5:
+        fs -= 0.4
+        line_h = fs * 1.32
+        lines = wrap_lines_with_measure(text, lambda s: font_reg.text_length(s, fontsize=fs), flow_w - 2.0)
+
+    for idx, ln in enumerate(lines):
+        offset = fs + idx * line_h
+        if rot == 0:
+            pt = pymupdf.Point(rc.x0 + 1.0, rc.y0 + offset)
+        elif rot == 90:
+            # Reads upward along left->right stacked columns (PyMuPDF rotate=90 goes CCW upward)
+            pt = pymupdf.Point(rc.x0 + offset, rc.y1 - 1.0)
+        elif rot == 180:
+            pt = pymupdf.Point(rc.x1 - 1.0, rc.y1 - offset)
+        else:  # 270: reads downward
+            pt = pymupdf.Point(rc.x1 - offset, rc.y0 + 1.0)
+        dpage.insert_text(
+            pt,
+            ln,
+            fontname=reg_name,
+            fontsize=fs,
+            color=text_col,
+            rotate=rot,
+        )
 
 
 def _draw_on_page_mark(
@@ -475,35 +757,42 @@ def _draw_on_page_mark(
             union |= rc
         return union, pymupdf.Point(union.x1, union.y1 - 0.5)
 
+    if t == 3 and rects:  # Area / Image selection box
+        border_col = darken(rgb, 0.85)
+        for rc in rects:
+            dpage.draw_rect(
+                rc,
+                color=border_col,
+                fill=rgb,
+                width=1.4,
+                fill_opacity=0.06,
+                stroke_opacity=0.88,
+                dashes="[4 2] 0",
+            )
+        union = rects[0]
+        for rc in rects[1:]:
+            union |= rc
+        return union, pymupdf.Point(union.x1, (union.y0 + union.y1) / 2.0)
+
     if t == 2 and rects:  # Sticky note (rendered in right sidebar)
         rc = rects[0]
         return rc, pymupdf.Point(rc.x1, (rc.y0 + rc.y1) / 2.0)
 
-    if t == 6 and rects:  # Added Free-Text (rendered IN PLACE)
+    if t == 6 and rects:  # Added Free-Text (rendered IN PLACE with rotation)
         rc = rects[0]
         text = sanitize_text(ann.get("comment", ""))
         if text:
-            box_w = max(20.0, rc.width)
-            box_h = max(12.0, rc.height)
-            fs = max(6.0, min(18.0, float(ann.get("font_size", 10.0))))
-            lines = wrap_lines_with_measure(text, lambda s: font_reg.text_length(s, fontsize=fs), box_w - 2.0)
-            line_h = fs * 1.32
-            while len(lines) * line_h > box_h + 2.0 and fs > 5.5:
-                fs -= 0.4
-                line_h = fs * 1.32
-                lines = wrap_lines_with_measure(text, lambda s: font_reg.text_length(s, fontsize=fs), box_w - 2.0)
-            dpage.draw_rect(rc, color=None, fill=(1.0, 1.0, 1.0), fill_opacity=0.65)
-            cur_y = rc.y0 + fs
-            text_col = darken(rgb, 0.90)
-            for ln in lines:
-                dpage.insert_text(
-                    pymupdf.Point(rc.x0 + 1.0, cur_y),
-                    ln,
-                    fontname=reg_name,
-                    fontsize=fs,
-                    color=text_col,
-                )
-                cur_y += line_h
+            _draw_rotated_free_text(
+                pymupdf,
+                dpage,
+                rc,
+                text,
+                font_reg,
+                reg_name,
+                float(ann.get("font_size", 10.0)),
+                darken(rgb, 0.90),
+                int(ann.get("rotation", 0) or 0),
+            )
         return rc, pymupdf.Point(rc.x1, (rc.y0 + rc.y1) / 2.0)
 
     if t == 4 and ann.get("paths"):  # Ink strokes
@@ -527,6 +816,132 @@ def _draw_on_page_mark(
     return None
 
 
+def _layout_sidebar_column(
+    items: list[dict[str, Any]],
+    font_reg: Any,
+    card_x0: float,
+    card_x1: float,
+    top_limit: float,
+    bottom_limit: float,
+    base_fs: float,
+) -> list[dict[str, Any]]:
+    card_inner_w = (card_x1 - card_x0) - 20.0
+    line_h = base_fs * 1.44
+    quote_fs = max(6.4, base_fs - 1.2)
+    quote_lh = quote_fs * 1.38
+    hdr_h = max(12.5, base_fs * 1.7)
+    gap = 8.0 if base_fs >= 8.0 else 5.5
+
+    laid: list[dict[str, Any]] = []
+    for it in items:
+        ann = it["ann"]
+        qlines = (
+            wrap_lines_with_measure(
+                f"「{ann['quote']}」",
+                lambda s: font_reg.text_length(s, fontsize=quote_fs),
+                card_inner_w,
+            )
+            if ann.get("quote")
+            else []
+        )
+        if len(qlines) > 3:
+            qlines = qlines[:3]
+            qlines[-1] = qlines[-1][:-1] + "…"
+        blines = (
+            wrap_lines_with_measure(
+                ann["comment"],
+                lambda s: font_reg.text_length(s, fontsize=base_fs),
+                card_inner_w,
+            )
+            if ann.get("comment")
+            else []
+        )
+        quote_h = (len(qlines) * quote_lh + 2.5) if qlines else 0.0
+        body_h = len(blines) * line_h
+        card_h = 7.0 + hdr_h + quote_h + body_h + 7.0
+        laid.append(
+            {
+                "idx": it["idx"],
+                "ann": ann,
+                "bbox": it["bbox"],
+                "anchor": it["anchor"],
+                "card_x0": card_x0,
+                "card_x1": card_x1,
+                "card_h": card_h,
+                "gap": gap,
+                "quote_lines": qlines,
+                "body_lines": blines,
+                "base_fs": base_fs,
+                "line_h": line_h,
+                "quote_fs": quote_fs,
+                "quote_lh": quote_lh,
+            }
+        )
+
+    if not laid:
+        return []
+
+    cursor_y = top_limit
+    for p in laid:
+        ideal_y = max(cursor_y, p["anchor"].y - p["card_h"] / 2.0)
+        p["card_y0"] = ideal_y
+        p["card_y1"] = ideal_y + p["card_h"]
+        cursor_y = p["card_y1"] + p["gap"]
+
+    if laid[-1]["card_y1"] > bottom_limit:
+        shift = laid[-1]["card_y1"] - bottom_limit
+        laid[-1]["card_y0"] -= shift
+        laid[-1]["card_y1"] -= shift
+        for i in range(len(laid) - 2, -1, -1):
+            max_y1 = laid[i + 1]["card_y0"] - laid[i]["gap"]
+            if laid[i]["card_y1"] > max_y1:
+                delta = laid[i]["card_y1"] - max_y1
+                laid[i]["card_y0"] -= delta
+                laid[i]["card_y1"] -= delta
+        if laid[0]["card_y0"] < top_limit:
+            push = top_limit - laid[0]["card_y0"]
+            for p in laid:
+                p["card_y0"] += push
+                p["card_y1"] += push
+    return laid
+
+
+def _fit_column_cards(
+    items: list[dict[str, Any]],
+    font_reg: Any,
+    card_x0: float,
+    card_x1: float,
+    top_limit: float,
+    bottom_limit: float,
+    start_fs: float = 9.4,
+    min_fs: float = 5.8,
+) -> tuple[float, list[dict[str, Any]]]:
+    avail_h = bottom_limit - top_limit
+    fs = start_fs
+    laid = _layout_sidebar_column(items, font_reg, card_x0, card_x1, top_limit, bottom_limit, fs)
+    while (
+        laid
+        and (sum(p["card_h"] for p in laid) + laid[0]["gap"] * (len(laid) - 1) > avail_h)
+        and fs > min_fs
+    ):
+        fs = round(fs - 0.5, 2)
+        laid = _layout_sidebar_column(items, font_reg, card_x0, card_x1, top_limit, bottom_limit, fs)
+    return fs, laid
+
+
+def _split_balanced_two_columns(items: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    weights = [max(1, len(it["ann"].get("comment", "")) + len(it["ann"].get("quote", ""))) + 28 for it in items]
+    half = sum(weights) / 2.0
+    acc = 0.0
+    split_idx = 1
+    for i, w in enumerate(weights[:-1], start=1):
+        acc += w
+        if acc >= half:
+            split_idx = i
+            break
+    return items[:split_idx], items[split_idx:]
+
+
 def render_annotated_pdf(
     src_pdf: Path,
     out_pdf: Path,
@@ -537,6 +952,7 @@ def render_annotated_pdf(
     include_highlights_without_comment: bool = False,
     uniform_width: bool = False,
     compress: bool = True,
+    add_toc: bool = True,
     font_regular: str | None = None,
     font_bold: str | None = None,
 ) -> dict[str, Any]:
@@ -552,12 +968,15 @@ def render_annotated_pdf(
     src = pymupdf.open(src_pdf)
     dst = pymupdf.open()
     sidebar_pages: list[int] = []
+    two_column_pages: list[int] = []
+    toc_pages: list[tuple[int, int, str]] = []
     total_cards = 0
-    any_sidebar = False
 
     def _wants_sidebar(ann: dict[str, Any]) -> bool:
         t = ann["type"]
         if t == 2:
+            return True
+        if t == 3 and ann.get("comment"):
             return True
         if t in (1, 5):
             if include_highlights_without_comment:
@@ -566,30 +985,99 @@ def render_annotated_pdf(
                 return True
         return False
 
+    uniform_extra_w = 0.0
     if uniform_width:
-        any_sidebar = any(_wants_sidebar(a) for a in annotations)
+        for pno, p_anns in by_page.items():
+            cands = [a for a in p_anns if _wants_sidebar(a)]
+            if not cands:
+                continue
+            orig_h = src[pno].rect.height
+            dummy_items = [
+                {"idx": i, "ann": a, "bbox": pymupdf.Rect(0, 0, 10, 10), "anchor": pymupdf.Point(10, 5)}
+                for i, a in enumerate(cands, start=1)
+            ]
+            fs1, _ = _fit_column_cards(dummy_items, font_reg, 14.0, margin_width - 14.0, 44.0, orig_h - 14.0)
+            needed = margin_width * 1.88 if (fs1 < 7.5 and len(cands) >= 2) else margin_width
+            uniform_extra_w = max(uniform_extra_w, needed)
 
     for pno in range(len(src)):
         spage = src[pno]
         orig_w = spage.rect.width
         orig_h = spage.rect.height
         page_anns = by_page.get(pno, [])
+
+        if page_anns:
+            types_str = "/".join(TYPE_LABELS.get(t, str(t)) for t in sorted({int(a["type"]) for a in page_anns}))
+            toc_pages.append((pno + 1, len(page_anns), types_str))
+
         card_candidates = [a for a in page_anns if _wants_sidebar(a)]
         has_sidebar = len(card_candidates) > 0
-        widen = has_sidebar or (uniform_width and any_sidebar)
 
-        out_w = orig_w + margin_width if widen else orig_w
+        # Precompute card layout to decide 1-col vs 2-col sidebar width BEFORE creating destination page
+        effective_margin_w = 0.0
+        placed: list[dict[str, Any]] = []
+        use_two_cols = False
+        pad_x = 14.0
+        header_y = 26.0
+        top_limit = header_y + 18.0
+        bottom_limit = orig_h - 14.0
+        col_gap = 12.0
+
+        if has_sidebar:
+            # Build temporary anchors for sizing
+            tmp_items: list[dict[str, Any]] = []
+            for ann in card_candidates:
+                if ann.get("rects"):
+                    rc = pymupdf.Rect(*zotero_rect_to_top_left(ann["rects"][0], orig_h))
+                    anchor = pymupdf.Point(rc.x1, (rc.y0 + rc.y1) / 2.0)
+                else:
+                    rc = pymupdf.Rect(orig_w - 36, 80, orig_w - 18, 98)
+                    anchor = pymupdf.Point(orig_w - 18, 89)
+                tmp_items.append({"ann": ann, "bbox": rc, "anchor": anchor})
+            tmp_items.sort(key=lambda it: (it["bbox"].y0, it["bbox"].x0))
+            for idx, it in enumerate(tmp_items, start=1):
+                it["idx"] = idx
+
+            fs1, laid1 = _fit_column_cards(
+                tmp_items, font_reg, orig_w + pad_x, orig_w + margin_width - pad_x, top_limit, bottom_limit
+            )
+            if fs1 < 7.5 and len(tmp_items) >= 2:
+                use_two_cols = True
+                two_column_pages.append(pno + 1)
+                effective_margin_w = max(uniform_extra_w, margin_width * 1.88)
+                col_w = (effective_margin_w - 2 * pad_x - col_gap) / 2.0
+                left_items, right_items = _split_balanced_two_columns(tmp_items)
+                l_fs, l_laid = _fit_column_cards(
+                    left_items, font_reg, orig_w + pad_x, orig_w + pad_x + col_w, top_limit, bottom_limit
+                )
+                r_x0 = orig_w + pad_x + col_w + col_gap
+                r_fs, r_laid = _fit_column_cards(
+                    right_items, font_reg, r_x0, r_x0 + col_w, top_limit, bottom_limit
+                )
+                # Keep column fonts balanced visually
+                if abs(l_fs - r_fs) > 1.0:
+                    target_fs = min(l_fs, r_fs)
+                    l_laid = _layout_sidebar_column(left_items, font_reg, orig_w + pad_x, orig_w + pad_x + col_w, top_limit, bottom_limit, target_fs)
+                    r_laid = _layout_sidebar_column(right_items, font_reg, r_x0, r_x0 + col_w, top_limit, bottom_limit, target_fs)
+                placed = l_laid + r_laid
+            else:
+                effective_margin_w = max(uniform_extra_w, margin_width)
+                placed = laid1
+        elif uniform_width and uniform_extra_w > 0:
+            effective_margin_w = uniform_extra_w
+
+        out_w = orig_w + effective_margin_w
         dpage = dst.new_page(width=out_w, height=orig_h)
         dpage.show_pdf_page(pymupdf.Rect(0, 0, orig_w, orig_h), src, pno)
 
-        if not page_anns and not widen:
+        if not page_anns and effective_margin_w <= 0:
             continue
 
         if reg_path and reg_name == "zme_reg":
             dpage.insert_font(fontname=reg_name, fontfile=reg_path)
             dpage.insert_font(fontname=bld_name, fontfile=bld_path or reg_path)
 
-        # Draw all in-place marks (highlights, underlines, free text, ink)
+        # Draw all in-place marks (highlights, underlines, area frames, rotated free text, ink)
         anchor_map: dict[str, tuple[Any, Any]] = {}
         for ann in page_anns:
             rgb = hex_to_rgb(ann.get("color"))
@@ -598,16 +1086,20 @@ def render_annotated_pdf(
                 anchor_map[ann["key"]] = res
 
         if not has_sidebar:
-            if widen:
-                sb_rect = pymupdf.Rect(orig_w, 0, orig_w + margin_width, orig_h)
+            if effective_margin_w > 0:
+                sb_rect = pymupdf.Rect(orig_w, 0, orig_w + effective_margin_w, orig_h)
                 dpage.draw_rect(sb_rect, color=None, fill=(0.985, 0.988, 0.992))
                 dpage.draw_line(pymupdf.Point(orig_w, 0), pymupdf.Point(orig_w, orig_h), color=(0.86, 0.89, 0.92), width=0.8)
             continue
 
         sidebar_pages.append(pno + 1)
+        # Update precise anchors from rendered marks
+        for pl in placed:
+            if pl["ann"]["key"] in anchor_map:
+                pl["bbox"], pl["anchor"] = anchor_map[pl["ann"]["key"]]
 
         # Sidebar background and divider
-        sb_rect = pymupdf.Rect(orig_w, 0, orig_w + margin_width, orig_h)
+        sb_rect = pymupdf.Rect(orig_w, 0, orig_w + effective_margin_w, orig_h)
         dpage.draw_rect(sb_rect, color=None, fill=(0.973, 0.980, 0.988))
         dpage.draw_line(
             pymupdf.Point(orig_w, 0),
@@ -616,116 +1108,20 @@ def render_annotated_pdf(
             width=1.0,
         )
 
-        pad_x = 14.0
-        header_y = 26.0
+        col_suffix = " · 双列展开" if use_two_cols else ""
         dpage.insert_text(
             pymupdf.Point(orig_w + pad_x, header_y),
-            f"侧边批注 · 第 {pno + 1} 页（共 {len(card_candidates)} 条）",
+            f"侧边批注 · 第 {pno + 1} 页（共 {len(placed)} 条{col_suffix}）",
             fontname=bld_name,
             fontsize=10.8,
             color=(0.118, 0.161, 0.231),
         )
         dpage.draw_line(
             pymupdf.Point(orig_w + pad_x, header_y + 9),
-            pymupdf.Point(orig_w + margin_width - pad_x, header_y + 9),
+            pymupdf.Point(orig_w + effective_margin_w - pad_x, header_y + 9),
             color=(0.824, 0.855, 0.898),
             width=0.7,
         )
-
-        items: list[dict[str, Any]] = []
-        for ann in card_candidates:
-            bbox, anchor = anchor_map.get(
-                ann["key"],
-                (pymupdf.Rect(orig_w - 36, 80, orig_w - 18, 98), pymupdf.Point(orig_w - 18, 89)),
-            )
-            items.append({"ann": ann, "bbox": bbox, "anchor": anchor})
-        items.sort(key=lambda it: (it["bbox"].y0, it["bbox"].x0))
-
-        card_x0 = orig_w + pad_x
-        card_x1 = orig_w + margin_width - pad_x
-        card_inner_w = (card_x1 - card_x0) - 20.0
-        top_limit = header_y + 18.0
-        bottom_limit = orig_h - 14.0
-        avail_h = bottom_limit - top_limit
-
-        def _layout_cards(base_fs: float) -> list[dict[str, Any]]:
-            line_h = base_fs * 1.44
-            quote_fs = max(6.4, base_fs - 1.2)
-            quote_lh = quote_fs * 1.38
-            hdr_h = max(12.5, base_fs * 1.7)
-            gap = 8.0 if base_fs >= 8.0 else 5.5
-            laid: list[dict[str, Any]] = []
-            for idx, it in enumerate(items, start=1):
-                ann = it["ann"]
-                qlines = (
-                    wrap_lines_with_measure(
-                        f"「{ann['quote']}」",
-                        lambda s: font_reg.text_length(s, fontsize=quote_fs),
-                        card_inner_w,
-                    )
-                    if ann.get("quote")
-                    else []
-                )
-                if len(qlines) > 3:
-                    qlines = qlines[:3]
-                    qlines[-1] = qlines[-1][:-1] + "…"
-                blines = (
-                    wrap_lines_with_measure(
-                        ann["comment"],
-                        lambda s: font_reg.text_length(s, fontsize=base_fs),
-                        card_inner_w,
-                    )
-                    if ann.get("comment")
-                    else []
-                )
-                quote_h = (len(qlines) * quote_lh + 2.5) if qlines else 0.0
-                body_h = len(blines) * line_h
-                card_h = 7.0 + hdr_h + quote_h + body_h + 7.0
-                laid.append(
-                    {
-                        "idx": idx,
-                        "ann": ann,
-                        "bbox": it["bbox"],
-                        "anchor": it["anchor"],
-                        "card_h": card_h,
-                        "gap": gap,
-                        "quote_lines": qlines,
-                        "body_lines": blines,
-                        "base_fs": base_fs,
-                        "line_h": line_h,
-                        "quote_fs": quote_fs,
-                        "quote_lh": quote_lh,
-                    }
-                )
-            return laid
-
-        chosen_fs = 9.4
-        placed = _layout_cards(chosen_fs)
-        while sum(p["card_h"] for p in placed) + placed[0]["gap"] * (len(placed) - 1) > avail_h and chosen_fs > 5.8:
-            chosen_fs -= 0.6
-            placed = _layout_cards(chosen_fs)
-
-        cursor_y = top_limit
-        for p in placed:
-            ideal_y = max(cursor_y, p["anchor"].y - p["card_h"] / 2.0)
-            p["card_y0"] = ideal_y
-            p["card_y1"] = ideal_y + p["card_h"]
-            cursor_y = p["card_y1"] + p["gap"]
-        if placed[-1]["card_y1"] > bottom_limit:
-            shift = placed[-1]["card_y1"] - bottom_limit
-            placed[-1]["card_y0"] -= shift
-            placed[-1]["card_y1"] -= shift
-            for i in range(len(placed) - 2, -1, -1):
-                max_y1 = placed[i + 1]["card_y0"] - placed[i]["gap"]
-                if placed[i]["card_y1"] > max_y1:
-                    delta = placed[i]["card_y1"] - max_y1
-                    placed[i]["card_y0"] -= delta
-                    placed[i]["card_y1"] -= delta
-            if placed[0]["card_y0"] < top_limit:
-                push = top_limit - placed[0]["card_y0"]
-                for p in placed:
-                    p["card_y0"] += push
-                    p["card_y1"] += push
 
         # Soft semi-transparent elbow connectors
         for pl in placed:
@@ -733,14 +1129,16 @@ def render_annotated_pdf(
             line_col = darken(rgb, 0.78)
             anchor = pl["anchor"]
             card_mid_y = (pl["card_y0"] + pl["card_y1"]) / 2.0
-            elbow_x = orig_w + 5.5
+            is_right_col = use_two_cols and (pl["card_x0"] > orig_w + effective_margin_w * 0.4)
+            line_op = 0.22 if is_right_col else 0.38
+            elbow_x = orig_w + (8.0 if is_right_col else 5.5)
             p1 = pymupdf.Point(min(orig_w, anchor.x + 2.0), anchor.y)
             p2 = pymupdf.Point(elbow_x, anchor.y)
             p3 = pymupdf.Point(elbow_x, card_mid_y)
-            p4 = pymupdf.Point(card_x0, card_mid_y)
-            dpage.draw_line(p1, p2, color=line_col, width=0.75, dashes="[4 3] 0", stroke_opacity=0.38)
-            dpage.draw_line(p2, p3, color=line_col, width=0.75, dashes="[4 3] 0", stroke_opacity=0.38)
-            dpage.draw_line(p3, p4, color=line_col, width=0.75, dashes="[4 3] 0", stroke_opacity=0.68)
+            p4 = pymupdf.Point(pl["card_x0"], card_mid_y)
+            dpage.draw_line(p1, p2, color=line_col, width=0.72, dashes="[4 3] 0", stroke_opacity=line_op)
+            dpage.draw_line(p2, p3, color=line_col, width=0.72, dashes="[4 3] 0", stroke_opacity=line_op)
+            dpage.draw_line(p3, p4, color=line_col, width=0.72, dashes="[4 3] 0", stroke_opacity=0.45 if is_right_col else 0.68)
             dpage.draw_circle(p4, 2.2, color=line_col, fill=line_col, stroke_opacity=0.85, fill_opacity=0.85)
 
         # Pins & cards
@@ -769,25 +1167,29 @@ def render_annotated_pdf(
                 color=(0.12, 0.12, 0.10),
             )
 
+            cx0, cx1 = pl["card_x0"], pl["card_x1"]
             c_y0, c_y1 = pl["card_y0"], min(orig_h - 4.0, pl["card_y1"])
-            card_rect = pymupdf.Rect(card_x0, c_y0, card_x1, c_y1)
-            shadow_rect = pymupdf.Rect(card_x0 + 1.3, c_y0 + 1.3, card_x1 + 1.3, c_y1 + 1.3)
+            card_rect = pymupdf.Rect(cx0, c_y0, cx1, c_y1)
+            shadow_rect = pymupdf.Rect(cx0 + 1.3, c_y0 + 1.3, cx1 + 1.3, c_y1 + 1.3)
             dpage.draw_rect(shadow_rect, color=None, fill=(0.88, 0.91, 0.94), radius=0.05)
             dpage.draw_rect(card_rect, color=(0.824, 0.855, 0.898), fill=(1.0, 1.0, 1.0), width=0.75, radius=0.05)
-            dpage.draw_rect(pymupdf.Rect(card_x0, c_y0, card_x0 + 3.8, c_y1), color=None, fill=rgb)
+            dpage.draw_rect(pymupdf.Rect(cx0, c_y0, cx0 + 3.8, c_y1), color=None, fill=rgb)
 
-            tx = card_x0 + 10.5
-            ty = c_y0 + 15.0
+            tx = cx0 + 10.5
+            ty = c_y0 + max(12.5, pl["base_fs"] * 1.55)
             label = TYPE_LABELS.get(t, "批注")
+            hdr_txt = f"#{pl['idx']}  {label} · 第 {pno + 1} 页"
+            if ann.get("tags"):
+                hdr_txt += "  [" + ", ".join(ann["tags"][:2]) + "]"
             dpage.insert_text(
                 pymupdf.Point(tx, ty),
-                f"#{pl['idx']}  {label} · 第 {pno + 1} 页",
+                sanitize_text(hdr_txt),
                 fontname=bld_name,
-                fontsize=8.0,
+                fontsize=max(6.8, pl["base_fs"] - 1.0),
                 color=darken(rgb, 0.60),
             )
 
-            cur_y = ty + 13.0
+            cur_y = ty + max(11.0, pl["base_fs"] * 1.35)
             for ql in pl["quote_lines"]:
                 dpage.insert_text(
                     pymupdf.Point(tx, cur_y),
@@ -810,6 +1212,18 @@ def render_annotated_pdf(
                 )
                 cur_y += pl["line_h"]
 
+    # Automatic PDF TOC / bookmarks for annotated pages
+    if add_toc and toc_pages:
+        existing_toc = src.get_toc(simple=True) or []
+        if existing_toc:
+            new_toc = list(existing_toc)
+            new_toc.append([1, f"批注页索引（共 {len(toc_pages)} 页）", toc_pages[0][0]])
+            for pnum, cnt, tstr in toc_pages:
+                new_toc.append([2, f"p.{pnum} · {cnt} 条（{tstr}）", pnum])
+        else:
+            new_toc = [[1, f"p.{pnum} · {cnt} 条（{tstr}）", pnum] for pnum, cnt, tstr in toc_pages]
+        dst.set_toc(new_toc)
+
     out_pdf.parent.mkdir(parents=True, exist_ok=True)
     if compress:
         dst.save(out_pdf, garbage=4, deflate=True, deflate_images=True, deflate_fonts=True, use_objstms=True)
@@ -821,6 +1235,8 @@ def render_annotated_pdf(
         "out_pdf": str(out_pdf),
         "pages": len(dst),
         "sidebar_pages": sidebar_pages,
+        "two_column_pages": two_column_pages,
+        "toc_entries": len(toc_pages) if add_toc else 0,
         "total_annotations": len(annotations),
         "total_cards": total_cards,
         "font_regular": reg_path or "china-ss (built-in fallback)",
@@ -838,8 +1254,7 @@ def render_preview_pngs(pdf_path: Path, out_dir: Path, pages_expr: str = "1", dp
     doc = pymupdf.open(pdf_path)
     saved: list[str] = []
     try:
-        indices = parse_page_expr(pages_expr, len(doc))
-        for idx in indices:
+        for idx in parse_page_expr(pages_expr, len(doc)):
             pix = doc[idx].get_pixmap(dpi=dpi)
             dest = out_dir / f"page_{idx + 1:03d}.png"
             pix.save(dest)
@@ -873,18 +1288,23 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         finally:
             shutil.rmtree(db_copy.parent, ignore_errors=True)
 
-    info = {
-        "python": sys.executable,
-        "python_version": sys.version.split()[0],
-        "pymupdf": pymupdf_ver,
-        "zotero_data_dir": str(zdata),
-        "zotero_sqlite_exists": db_path.exists(),
-        "linked_attachment_base": base_attach,
-        "annotated_pdfs": annotated_count,
-        "font_regular": reg_font,
-        "font_bold": bld_font,
-    }
-    print(json.dumps(info, ensure_ascii=False, indent=2))
+    print(
+        json.dumps(
+            {
+                "python": sys.executable,
+                "python_version": sys.version.split()[0],
+                "pymupdf": pymupdf_ver,
+                "zotero_data_dir": str(zdata),
+                "zotero_sqlite_exists": db_path.exists(),
+                "linked_attachment_base": base_attach,
+                "annotated_pdfs": annotated_count,
+                "font_regular": reg_font,
+                "font_bold": bld_font,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
     return 0 if pymupdf_ver else 1
 
 
@@ -907,8 +1327,23 @@ def cmd_list(args: argparse.Namespace) -> int:
 
 def cmd_export(args: argparse.Namespace) -> int:
     zdata, base_attach = detect_zotero_data_dir(args.zotero_data)
+    colors = parse_csv_arg(args.colors)
+    tags = parse_csv_arg(args.tags)
+    render_opts = {
+        "v": "1.1.0",
+        "margin_width": args.margin_width,
+        "include_commented_highlights": args.include_commented_highlights,
+        "all_highlights_in_sidebar": args.all_highlights_in_sidebar,
+        "uniform_width": args.uniform_width,
+        "add_toc": not args.no_toc,
+        "export_md": args.export_md,
+        "colors": sorted(colors),
+        "tags": sorted(tags),
+    }
+
     db_copy = snapshot_db(zdata / "zotero.sqlite")
     exported: list[dict[str, Any]] = []
+    skipped_unchanged = 0
     try:
         storage_dir = zdata / "storage"
         if args.attachment_key:
@@ -935,17 +1370,63 @@ def cmd_export(args: argparse.Namespace) -> int:
 
         if args.out and len(targets) > 1:
             raise ValueError("--out can only be used for a single PDF; use --out-dir for batch exports.")
+        if args.md_out and len(targets) > 1:
+            raise ValueError("--md-out can only be used for a single PDF; use --export-md with --out-dir for batch exports.")
+
+        state_path = (
+            Path(args.out).resolve().with_suffix(".zme.json")
+            if args.out
+            else (Path(args.out_dir or ".").resolve() / ".zme_state.json")
+        )
+        state = _load_state(state_path) if args.skip_unchanged else {}
 
         for t in targets:
             if not t["pdf_exists"] or not t["pdf_path"]:
                 exported.append({"attachment_key": t["attachment_key"], "title": t["title"], "skipped": "PDF file missing"})
                 continue
-            if args.out:
-                out_path = Path(args.out).resolve()
-            else:
-                out_dir = Path(args.out_dir or ".").resolve()
-                out_path = out_dir / f"{slugify_filename(t['title'])}.annotated.pdf"
-            anns = load_annotations(db_copy, t["attachment_key"])
+            out_path = (
+                Path(args.out).resolve()
+                if args.out
+                else (Path(args.out_dir or ".").resolve() / f"{slugify_filename(t['title'])}.annotated.pdf")
+            )
+            md_path = (
+                Path(args.md_out).resolve()
+                if args.md_out
+                else out_path.with_suffix(".notes.md")
+            )
+
+            all_anns = load_annotations(db_copy, t["attachment_key"])
+            anns = filter_annotations(all_anns, colors=colors, tags=tags)
+            if (colors or tags) and not anns:
+                exported.append(
+                    {
+                        "attachment_key": t["attachment_key"],
+                        "title": t["title"],
+                        "skipped": "no annotations matched filters",
+                    }
+                )
+                continue
+
+            sig = compute_export_signature(anns, render_opts)
+            prev = state.get(t["attachment_key"])
+            if (
+                args.skip_unchanged
+                and prev
+                and prev.get("signature") == sig
+                and out_path.exists()
+                and (not args.export_md or md_path.exists())
+            ):
+                skipped_unchanged += 1
+                exported.append(
+                    {
+                        "attachment_key": t["attachment_key"],
+                        "title": t["title"],
+                        "out_pdf": str(out_path),
+                        "status": "skipped_unchanged",
+                    }
+                )
+                continue
+
             meta = render_annotated_pdf(
                 Path(t["pdf_path"]),
                 out_path,
@@ -955,19 +1436,48 @@ def cmd_export(args: argparse.Namespace) -> int:
                 include_highlights_without_comment=args.all_highlights_in_sidebar,
                 uniform_width=args.uniform_width,
                 compress=not args.no_compress,
+                add_toc=not args.no_toc,
                 font_regular=args.font_regular,
                 font_bold=args.font_bold,
             )
             meta["attachment_key"] = t["attachment_key"]
             meta["title"] = t["title"]
+            meta["status"] = "exported"
+
+            if args.export_md or args.md_out:
+                md_text = build_notes_markdown(
+                    title=t["title"],
+                    attachment_key=t["attachment_key"],
+                    source_pdf=t["pdf_path"],
+                    annotations=anns,
+                )
+                md_path.parent.mkdir(parents=True, exist_ok=True)
+                md_path.write_text(md_text, encoding="utf-8")
+                meta["notes_md"] = str(md_path)
+
             if args.preview_pages:
                 pdir = Path(args.preview_dir).resolve() if args.preview_dir else (out_path.parent / "previews" / t["attachment_key"])
                 meta["previews"] = render_preview_pngs(out_path, pdir, args.preview_pages, dpi=args.dpi)
+
+            state[t["attachment_key"]] = {"signature": sig, "out_pdf": str(out_path)}
             exported.append(meta)
+
+        if args.skip_unchanged:
+            _save_state(state_path, state)
     finally:
         shutil.rmtree(db_copy.parent, ignore_errors=True)
 
-    print(json.dumps({"exported_count": len(exported), "exported": exported}, ensure_ascii=False, indent=2))
+    print(
+        json.dumps(
+            {
+                "exported_count": len(exported),
+                "skipped_unchanged": skipped_unchanged,
+                "exported": exported,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
     return 0
 
 
@@ -978,7 +1488,7 @@ def cmd_preview(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Export Zotero annotations into standalone annotated PDFs (v1.0.0)")
+    parser = argparse.ArgumentParser(description="Export Zotero annotations into standalone annotated PDFs (v1.1.0)")
     parser.add_argument("--zotero-data", default=None, help="Explicit Zotero data directory containing zotero.sqlite")
     parser.add_argument("--font-regular", default=None, help="Override regular CJK TTF/TTC font path")
     parser.add_argument("--font-bold", default=None, help="Override bold CJK TTF/TTC font path")
@@ -999,7 +1509,13 @@ def main() -> int:
     p_exp.add_argument("--all", action="store_true", help="Batch export every annotated PDF in the library")
     p_exp.add_argument("--out", default=None, help="Output PDF file path (single export only)")
     p_exp.add_argument("--out-dir", default=None, help="Output directory (single or batch export)")
-    p_exp.add_argument("--margin-width", type=float, default=270.0, help="Right sidebar width in pt for sticky-note pages")
+    p_exp.add_argument("--margin-width", type=float, default=270.0, help="Base right sidebar width in pt")
+    p_exp.add_argument("--colors", default=None, help="Comma-separated color filter (e.g. red,yellow,#ff6666)")
+    p_exp.add_argument("--tags", default=None, help="Comma-separated annotation tag filter")
+    p_exp.add_argument("--export-md", action="store_true", help="Also write *.notes.md with zotero:// backlinks")
+    p_exp.add_argument("--md-out", default=None, help="Explicit output path for Markdown notes (single export)")
+    p_exp.add_argument("--skip-unchanged", action="store_true", help="Skip PDFs whose annotations & flags are unchanged")
+    p_exp.add_argument("--no-toc", action="store_true", help="Disable automatic PDF bookmarks for annotated pages")
     p_exp.add_argument(
         "--include-commented-highlights",
         action="store_true",

@@ -1,4 +1,4 @@
-# ZoteroMarginExport Workspace Rules (v1.0.0)
+# ZoteroMarginExport Workspace Rules (v1.1.0)
 
 This folder contains the `zotero-margin-export` cross-agent skill.
 

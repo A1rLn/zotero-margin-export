@@ -24,17 +24,17 @@
 
 ---
 
-## ✨ v1.0.0 Highlights
+## ✨ v1.1.0 Highlights
 
 Zotero's native PDF export embeds sticky-note comments as collapsed pop-up icons — invisible on mobile, tablets, browsers, or printed handouts unless you hover or click each one.
 
 `zotero-margin-export` solves this cleanly offline with a single dependency (`PyMuPDF`):
 
-- **🎯 Intuitive hybrid layout**: **Highlights (`type=1`)**, **underlines (`type=5`)**, **added free-text (`type=6`)**, and **ink drawings (`type=4`)** stay **in place** at their exact positions. **Only sticky notes (`type=2`)** expand into an auto-widened right-margin sidebar (unannotated pages stay untouched).
-- **🔒 Safe read-only snapshot**: Copies `zotero.sqlite` (+ WAL/journal sidecars) to a temporary directory and opens it read-only — safe even while Zotero is open, never altering your live database or original PDFs.
-- **🧩 Cross-platform auto-detection**: Reads Zotero `prefs.js` on Windows/macOS/Linux to find your data dir and linked attachment base dir, and auto-detects system CJK fonts (Microsoft YaHei / PingFang / Noto CJK, with PyMuPDF `china-ss` fallback).
-- **✨ Publication-grade sidebar layout**: Numbered pins, soft semi-transparent elbow connectors, rounded white cards, collision avoidance, backward push-up, dynamic font scaling, emoji/tofu stripping, and CJK no-line-start punctuation wrapping.
-- **⚡ Offline, zero API key, zero Zotero plugin required**: Works as a cross-agent skill or standalone CLI, supporting single-paper and `--collection` / `--all` batch exports.
+- **🎯 Intuitive hybrid layout**: **Highlights (`type=1`)**, **underlines (`type=5`)**, **area boxes (`type=3`)**, **added free-text (`type=6`, with `rotation`)**, and **ink drawings (`type=4`)** stay **in place**. **Sticky notes (`type=2`)** (and commented area boxes) expand into an auto-widened right-margin sidebar.
+- **📑 Automatic PDF Bookmarks / TOC**: Adds clickable outline entries for every annotated page via `set_toc()` (preserving existing source PDF outlines; opt out with `--no-toc`).
+- **📝 Zero-cost Markdown notes (`--export-md`)**: Exports Obsidian/Notion-ready `*.notes.md` with YAML frontmatter, color/tag badges, quotes, comments, and `zotero://open-pdf/...` backlinks.
+- **🎨 Filtering, two-column auto-expansion & incremental sync**: Filter by `--colors` / `--tags`; dense pages (`font < 7.5 pt`) automatically widen to a balanced **two-column sidebar**; `--skip-unchanged` skips unchanged PDFs in repeated batch runs.
+- **🔒 Safe read-only snapshot & zero config**: Copies `zotero.sqlite` (+ WAL/journal) read-only, works while Zotero is running, auto-detects `prefs.js` and system CJK fonts on Windows/macOS/Linux.
 
 ---
 
@@ -82,9 +82,9 @@ python scripts/run_export.py doctor
 ```bash
 python scripts/run_export.py doctor
 python scripts/run_export.py list --collection "MyCollection"
-python scripts/run_export.py export --query "NeRSP" --out "./NeRSP.annotated.pdf" --preview-pages "1"
-python scripts/run_export.py export --collection "Tier 1" --out-dir "./exported"
-python scripts/run_export.py export --query "NeRSP" --out "./out.pdf" --include-commented-highlights --uniform-width
+python scripts/run_export.py export --query "NeRSP" --out "./NeRSP.annotated.pdf" --export-md --preview-pages "1"
+python scripts/run_export.py export --collection "Tier 1" --out-dir "./exported" --export-md --skip-unchanged
+python scripts/run_export.py export --query "NeRSP" --out "./red.pdf" --colors red,yellow --tags important --include-commented-highlights --uniform-width
 python scripts/run_export.py preview --pdf "./out.pdf" --out-dir "./previews" --pages 1,2 --dpi 140
 ```
 
