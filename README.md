@@ -168,9 +168,8 @@ zotero-margin-export/
 ├── README_EN.md                      # English documentation
 ├── CHANGELOG.md                      # 版本更新日志
 ├── LICENSE                           # GNU AGPL-3.0 开源协议
-├── .github/workflows/ci.yml          # GitHub Actions CI
 ├── tests/
-│   └── test_exporter.py              # 单元测试（免装 PyMuPDF 亦可跑通核心用例）
+│   └── test_exporter.py              # 13 项单元测试（免装 PyMuPDF 亦可跑通核心用例）
 ├── assets/
 │   ├── hero-banner.svg               # 顶部动态架构 Banner
 │   ├── workflow-demo.svg             # 三阶段动画流程图
