@@ -1,0 +1,203 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-label="zotero-margin-export hero banner">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1020"/>
+      <stop offset="50%" stop-color="#111a33"/>
+      <stop offset="100%" stop-color="#0d1526"/>
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="50%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="coreGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#17223d"/>
+      <stop offset="100%" stop-color="#10182b"/>
+    </linearGradient>
+    <radialGradient id="glowAmber" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowBlue" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowGreen" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M 36 0 L 0 0 0 36" fill="none" stroke="#1e2d4f" stroke-width="0.6" stroke-opacity="0.5"/>
+    </pattern>
+    <filter id="blurGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <style>
+      .title { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; font-weight: 800; fill: #f8fafc; }
+      .sub { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; font-weight: 500; fill: #94a3b8; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .label { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-weight: 700; font-size: 11px; letter-spacing: 0.08em; }
+      .flow-line { stroke-dasharray: 8 8; animation: dashMove 1.8s linear infinite; }
+      .pulse-ring { transform-origin: 590px 214px; animation: ringPulse 3.2s ease-in-out infinite; }
+      .float-a { animation: floatY 3.8s ease-in-out infinite; }
+      .float-b { animation: floatY 4.4s ease-in-out infinite reverse; }
+      .float-c { animation: floatY 3.4s ease-in-out infinite 0.7s; }
+      @keyframes dashMove { from { stroke-dashoffset: 32; } to { stroke-dashoffset: 0; } }
+      @keyframes ringPulse {
+        0%, 100% { transform: scale(1); opacity: 0.45; }
+        50% { transform: scale(1.12); opacity: 0.9; }
+      }
+      @keyframes floatY {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-7px); }
+      }
+    </style>
+  </defs>
+
+  <rect width="1200" height="360" rx="18" fill="url(#bg)"/>
+  <rect width="1200" height="360" rx="18" fill="url(#grid)"/>
+
+  <circle cx="220" cy="220" r="190" fill="url(#glowAmber)"/>
+  <circle cx="590" cy="214" r="220" fill="url(#glowBlue)"/>
+  <circle cx="965" cy="220" r="195" fill="url(#glowGreen)"/>
+
+  <rect x="1" y="1" width="1198" height="358" rx="17" fill="none" stroke="#263659" stroke-width="1.2"/>
+
+  <!-- Top pill -->
+  <rect x="434" y="24" width="332" height="24" rx="12" fill="#172442" stroke="#334a78" stroke-width="1"/>
+  <circle cx="450" cy="36" r="4" fill="#f59e0b">
+    <animate attributeName="opacity" values="1;0.35;1" dur="2s" repeatCount="indefinite"/>
+  </circle>
+  <text x="606" y="40" text-anchor="middle" class="mono" font-size="11" fill="#fde68a">READ-ONLY SNAPSHOT · ZERO API KEY · OFFLINE</text>
+
+  <text x="600" y="92" text-anchor="middle" class="title" font-size="42">zotero-margin-export</text>
+  <text x="600" y="121" text-anchor="middle" class="sub" font-size="15.5">高亮 · 下划线 · 新增文字原地保留  ×  便签注释自动展开为可导出右侧批注栏 PDF</text>
+
+  <!-- Flowing connectors -->
+  <path d="M 326 220 C 388 220, 408 214, 466 214" fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-opacity="0.72" class="flow-line"/>
+  <path d="M 714 214 C 774 214, 794 220, 846 220" fill="none" stroke="#34d399" stroke-width="2.2" stroke-opacity="0.72" class="flow-line"/>
+
+  <circle r="4.5" fill="#fbbf24" filter="url(#blurGlow)">
+    <animateMotion dur="2.1s" repeatCount="indefinite" path="M 326 220 C 388 220, 408 214, 466 214"/>
+  </circle>
+  <circle r="3.5" fill="#7dd3fc" filter="url(#blurGlow)">
+    <animateMotion dur="2.1s" begin="1.05s" repeatCount="indefinite" path="M 326 220 C 388 220, 408 214, 466 214"/>
+  </circle>
+  <circle r="4.5" fill="#34d399" filter="url(#blurGlow)">
+    <animateMotion dur="2.1s" begin="0.35s" repeatCount="indefinite" path="M 714 214 C 774 214, 794 220, 846 220"/>
+  </circle>
+
+  <!-- Left Card: Zotero DB + Hidden Sticky Note -->
+  <g transform="translate(86, 152)">
+    <rect width="240" height="156" rx="12" fill="url(#cardGrad)" stroke="#f59e0b" stroke-opacity="0.5" stroke-width="1.4"/>
+    <rect x="0" y="0" width="240" height="28" rx="12" fill="#2b2110"/>
+    <rect x="0" y="16" width="240" height="12" fill="#2b2110"/>
+    <circle cx="16" cy="14" r="4" fill="#f59e0b"/>
+    <text x="28" y="18" class="label" fill="#fde68a">ZOTERO LIBRARY · SQLITE</text>
+
+    <rect x="18" y="42" width="128" height="7" rx="3" fill="#e2e8f0" fill-opacity="0.85"/>
+    <!-- Highlight bar -->
+    <rect x="18" y="59" width="118" height="9" rx="2" fill="#ffd400" fill-opacity="0.38"/>
+    <rect x="20" y="61" width="108" height="5" rx="2" fill="#fde047" fill-opacity="0.75"/>
+    <!-- Underline bar -->
+    <rect x="18" y="79" width="110" height="4.5" rx="2" fill="#64748b" fill-opacity="0.7"/>
+    <line x1="18" y1="86" x2="128" y2="86" stroke="#38bdf8" stroke-width="2"/>
+    <!-- Red free text -->
+    <text x="150" y="76" class="mono" font-size="9" fill="#fb7185">Added</text>
+    <text x="150" y="88" class="mono" font-size="9" fill="#fb7185">Text</text>
+    <!-- Collapsed yellow sticky note icon -->
+    <rect x="18" y="102" width="22" height="22" rx="4" fill="#ffd400" stroke="#ca8a04" stroke-width="1.2"/>
+    <polygon points="32,102 40,110 32,110" fill="#ca8a04" fill-opacity="0.6"/>
+    <text x="48" y="116" class="sub" font-size="10.5" fill="#cbd5e1">隐藏便签 · 需点击展开</text>
+    <rect x="18" y="133" width="196" height="4.5" rx="2" fill="#475569" fill-opacity="0.55"/>
+  </g>
+
+  <!-- Center Core: Read-Only Snapshot + PyMuPDF -->
+  <circle cx="590" cy="214" r="96" fill="none" stroke="url(#accentGrad)" stroke-width="1.3" stroke-opacity="0.45" class="pulse-ring"/>
+  <rect x="466" y="158" width="248" height="114" rx="16" fill="url(#coreGrad)" stroke="url(#accentGrad)" stroke-width="2"/>
+  <text x="590" y="185" text-anchor="middle" class="label" fill="#bae6fd">PURE VECTOR ENGINE</text>
+  <text x="590" y="212" text-anchor="middle" class="title" font-size="20">Snapshot × PyMuPDF</text>
+  <text x="590" y="233" text-anchor="middle" class="mono" font-size="10.8" fill="#94a3b8">list → export → auto-fit → compress</text>
+  <g transform="translate(485, 246)">
+    <rect x="0" y="0" width="52" height="17" rx="8.5" fill="#1e293b" stroke="#38bdf8" stroke-opacity="0.6" stroke-width="0.9"/>
+    <text x="26" y="12" text-anchor="middle" class="mono" font-size="9" fill="#bae6fd">Gemini</text>
+    <rect x="57" y="0" width="46" height="17" rx="8.5" fill="#1e293b" stroke="#818cf8" stroke-opacity="0.6" stroke-width="0.9"/>
+    <text x="80" y="12" text-anchor="middle" class="mono" font-size="9" fill="#ddd6fe">Codex</text>
+    <rect x="108" y="0" width="49" height="17" rx="8.5" fill="#1e293b" stroke="#34d399" stroke-opacity="0.6" stroke-width="0.9"/>
+    <text x="132.5" y="12" text-anchor="middle" class="mono" font-size="9" fill="#a7f3d0">Claude</text>
+    <rect x="162" y="0" width="48" height="17" rx="8.5" fill="#1e293b" stroke="#fbbf24" stroke-opacity="0.6" stroke-width="0.9"/>
+    <text x="186" y="12" text-anchor="middle" class="mono" font-size="9" fill="#fde68a">CLI</text>
+  </g>
+
+  <!-- Floating chips -->
+  <g class="float-a">
+    <rect x="366" y="160" width="66" height="22" rx="11" fill="#0d2b25" stroke="#34d399" stroke-opacity="0.8" stroke-width="1"/>
+    <text x="399" y="175" text-anchor="middle" class="mono" font-size="10.5" fill="#6ee7b7">read-only</text>
+  </g>
+  <g class="float-b">
+    <rect x="372" y="254" width="58" height="22" rx="11" fill="#18203a" stroke="#38bdf8" stroke-opacity="0.8" stroke-width="1"/>
+    <text x="401" y="269" text-anchor="middle" class="mono" font-size="10.5" fill="#7dd3fc">5 types</text>
+  </g>
+  <g class="float-c">
+    <rect x="744" y="158" width="68" height="22" rx="11" fill="#2b2110" stroke="#f59e0b" stroke-opacity="0.8" stroke-width="1"/>
+    <text x="778" y="173" text-anchor="middle" class="mono" font-size="10.5" fill="#fde68a">pin #1 →</text>
+  </g>
+  <g class="float-a">
+    <rect x="742" y="254" width="70" height="22" rx="11" fill="#18203a" stroke="#818cf8" stroke-opacity="0.8" stroke-width="1"/>
+    <text x="777" y="269" text-anchor="middle" class="mono" font-size="10.5" fill="#c7d2fe">no overlap</text>
+  </g>
+
+  <!-- Right Card: Standalone PDF + Right Margin Cards -->
+  <g transform="translate(846, 152)">
+    <rect width="268" height="156" rx="12" fill="url(#cardGrad)" stroke="#34d399" stroke-opacity="0.55" stroke-width="1.4"/>
+    <rect x="0" y="0" width="268" height="28" rx="12" fill="#12312e"/>
+    <rect x="0" y="16" width="268" height="12" fill="#12312e"/>
+    <circle cx="16" cy="14" r="4" fill="#34d399"/>
+    <text x="28" y="18" class="label" fill="#6ee7b7">STANDALONE PDF · ALWAYS VISIBLE</text>
+
+    <!-- Main page area -->
+    <rect x="14" y="42" width="110" height="6" rx="2.5" fill="#cbd5e1" fill-opacity="0.85"/>
+    <rect x="14" y="57" width="102" height="8" rx="2" fill="#ffd400" fill-opacity="0.38"/>
+    <rect x="14" y="75" width="98" height="4" rx="2" fill="#64748b" fill-opacity="0.65"/>
+    <line x1="14" y1="81" x2="112" y2="81" stroke="#38bdf8" stroke-width="1.8"/>
+    <text x="122" y="79" class="mono" font-size="7.5" fill="#fb7185">Red</text>
+    <!-- Numbered pins -->
+    <circle cx="24" cy="103" r="7" fill="#ffd400" stroke="#ca8a04" stroke-width="1"/>
+    <text x="24" y="106" text-anchor="middle" class="mono" font-size="8" font-weight="700" fill="#1e293b">1</text>
+    <circle cx="62" cy="130" r="7" fill="#ffd400" stroke="#ca8a04" stroke-width="1"/>
+    <text x="62" y="133" text-anchor="middle" class="mono" font-size="8" font-weight="700" fill="#1e293b">2</text>
+
+    <!-- Connector dashes -->
+    <path d="M 32 103 L 154 103 L 154 66 L 164 66" fill="none" stroke="#fbbf24" stroke-opacity="0.55" stroke-width="1.1" stroke-dasharray="3 2"/>
+    <path d="M 70 130 L 154 130 L 154 118 L 164 118" fill="none" stroke="#fbbf24" stroke-opacity="0.55" stroke-width="1.1" stroke-dasharray="3 2"/>
+
+    <!-- Sidebar divider -->
+    <rect x="158" y="30" width="109" height="125" fill="#f8fafc" fill-opacity="0.06"/>
+    <line x1="158" y1="30" x2="158" y2="155" stroke="#475569" stroke-width="1"/>
+    <!-- Margin Callout Card 1 -->
+    <rect x="166" y="44" width="90" height="42" rx="5" fill="#ffffff"/>
+    <rect x="166" y="44" width="4" height="42" rx="2" fill="#ffd400"/>
+    <text x="176" y="57" class="mono" font-size="7.5" font-weight="700" fill="#b45309">#1 便签 · p.1</text>
+    <rect x="176" y="64" width="68" height="4" rx="2" fill="#334155" fill-opacity="0.7"/>
+    <rect x="176" y="72" width="52" height="4" rx="2" fill="#64748b" fill-opacity="0.55"/>
+    <!-- Margin Callout Card 2 -->
+    <rect x="166" y="96" width="90" height="42" rx="5" fill="#ffffff"/>
+    <rect x="166" y="96" width="4" height="42" rx="2" fill="#ffd400"/>
+    <text x="176" y="109" class="mono" font-size="7.5" font-weight="700" fill="#b45309">#2 便签 · p.1</text>
+    <rect x="176" y="116" width="64" height="4" rx="2" fill="#334155" fill-opacity="0.7"/>
+    <rect x="176" y="124" width="46" height="4" rx="2" fill="#64748b" fill-opacity="0.55"/>
+  </g>
+
+  <rect x="86" y="330" width="1028" height="3" rx="1.5" fill="#1e293b"/>
+  <rect x="86" y="330" width="220" height="3" rx="1.5" fill="url(#accentGrad)">
+    <animate attributeName="x" values="86;894;86" dur="5.5s" repeatCount="indefinite"/>
+  </rect>
+</svg>

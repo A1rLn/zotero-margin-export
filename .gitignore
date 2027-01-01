@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.pdf
+!assets/*.pdf
+output/
+work/
+previews/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 410" width="1200" height="410" role="img" aria-label="zotero-margin-export animated workflow">
+  <defs>
+    <linearGradient id="wbg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1020"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="step1" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#d97706"/>
+      <stop offset="100%" stop-color="#fbbf24"/>
+    </linearGradient>
+    <linearGradient id="step2" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="step3" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .dash { stroke-dasharray: 7 7; animation: dmove 1.4s linear infinite; }
+      .scan { animation: scanFade 4.5s ease-in-out infinite; }
+      .scan2 { animation: scanFade 4.5s ease-in-out infinite 1.5s; }
+      .scan3 { animation: scanFade 4.5s ease-in-out infinite 3s; }
+      @keyframes dmove { from { stroke-dashoffset: 28; } to { stroke-dashoffset: 0; } }
+      @keyframes scanFade {
+        0%, 100% { stroke-opacity: 0.35; }
+        25% { stroke-opacity: 1; }
+        55% { stroke-opacity: 0.35; }
+      }
+    </style>
+  </defs>
+
+  <rect width="1200" height="410" rx="16" fill="url(#wbg)" stroke="#24324f" stroke-width="1.2"/>
+
+  <text x="600" y="42" text-anchor="middle" class="sans" font-size="20" font-weight="700" fill="#f1f5f9">Three-Stage Pure-Local Pipeline · 零锁库、跨平台、即导即看</text>
+  <text x="600" y="65" text-anchor="middle" class="sans" font-size="13" fill="#94a3b8">只读快照读取 zotero.sqlite · 原地绘制高亮/下划线/新增文字/手绘 · 仅将便签注释展开到右侧批注栏</text>
+
+  <line x1="366" y1="168" x2="430" y2="168" stroke="#fbbf24" stroke-width="2.5" class="dash"/>
+  <polygon points="434,168 424,162 424,174" fill="#fbbf24"/>
+  <line x1="770" y1="168" x2="834" y2="168" stroke="#38bdf8" stroke-width="2.5" class="dash"/>
+  <polygon points="838,168 828,162 828,174" fill="#34d399"/>
+
+  <!-- Stage 01 -->
+  <g transform="translate(46, 92)">
+    <rect width="320" height="156" rx="12" fill="#131c31" stroke="#fbbf24" stroke-width="1.6" class="scan"/>
+    <rect width="320" height="6" rx="3" fill="url(#step1)"/>
+    <rect x="20" y="22" width="44" height="22" rx="6" fill="#2e210a" stroke="#fbbf24" stroke-opacity="0.6"/>
+    <text x="42" y="37" text-anchor="middle" class="mono" font-size="11" font-weight="700" fill="#fde68a">01</text>
+    <text x="76" y="38" class="sans" font-size="17" font-weight="700" fill="#f8fafc">Read-Only Snapshot</text>
+    <text x="20" y="68" class="sans" font-size="12.5" fill="#cbd5e1">• 自动解析 <tspan class="mono" fill="#fde68a">prefs.js</tspan> 定位 Zotero 数据目录</text>
+    <text x="20" y="92" class="sans" font-size="12.5" fill="#cbd5e1">• 临时复制 <tspan class="mono" fill="#fde68a">zotero.sqlite</tspan> + WAL 只读打开</text>
+    <text x="20" y="116" class="sans" font-size="12.5" fill="#cbd5e1">• 支持 Zotero 实时运行，绝不改原库</text>
+    <rect x="20" y="128" width="150" height="18" rx="9" fill="#2e210a"/>
+    <text x="95" y="140.5" text-anchor="middle" class="mono" font-size="9.5" fill="#fde68a">100% NON-DESTRUCTIVE</text>
+  </g>
+
+  <!-- Stage 02 -->
+  <g transform="translate(440, 92)">
+    <rect width="320" height="156" rx="12" fill="#131c31" stroke="#38bdf8" stroke-width="1.6" class="scan2"/>
+    <rect width="320" height="6" rx="3" fill="url(#step2)"/>
+    <rect x="20" y="22" width="44" height="22" rx="6" fill="#0c2d48" stroke="#38bdf8" stroke-opacity="0.6"/>
+    <text x="42" y="37" text-anchor="middle" class="mono" font-size="11" font-weight="700" fill="#7dd3fc">02</text>
+    <text x="76" y="38" class="sans" font-size="17" font-weight="700" fill="#f8fafc">In-Place + Margin Layout</text>
+    <text x="20" y="68" class="sans" font-size="12.5" fill="#cbd5e1">• 高亮 / 下划线 / 手绘 / <tspan class="mono" fill="#fb7185">新增文字</tspan> 原地呈现</text>
+    <text x="20" y="92" class="sans" font-size="12.5" fill="#cbd5e1">• 仅便签页右侧自动加宽，附编号与细虚线</text>
+    <text x="20" y="116" class="sans" font-size="12.5" fill="#cbd5e1">• 卡片自动避撞 + 拥挤自动缩字 + 中文避头点</text>
+    <rect x="20" y="128" width="160" height="18" rx="9" fill="#0c2d48"/>
+    <text x="100" y="140.5" text-anchor="middle" class="mono" font-size="9.5" fill="#7dd3fc">AUTO CJK FONT + WRAP</text>
+  </g>
+
+  <!-- Stage 03 -->
+  <g transform="translate(834, 92)">
+    <rect width="320" height="156" rx="12" fill="#131c31" stroke="#34d399" stroke-width="1.6" class="scan3"/>
+    <rect width="320" height="6" rx="3" fill="url(#step3)"/>
+    <rect x="20" y="22" width="44" height="22" rx="6" fill="#0d2e26" stroke="#34d399" stroke-opacity="0.6"/>
+    <text x="42" y="37" text-anchor="middle" class="mono" font-size="11" font-weight="700" fill="#6ee7b7">03</text>
+    <text x="76" y="38" class="sans" font-size="17" font-weight="700" fill="#f8fafc">Export + Preview QA</text>
+    <text x="20" y="68" class="sans" font-size="12.5" fill="#cbd5e1">• 支持单篇导出或按 <tspan class="mono" fill="#6ee7b7">--collection</tspan> 批量导出</text>
+    <text x="20" y="92" class="sans" font-size="12.5" fill="#cbd5e1">• 无损 <tspan class="mono" fill="#6ee7b7">garbage=4 + deflate</tspan> 瘦身保存</text>
+    <text x="20" y="116" class="sans" font-size="12.5" fill="#cbd5e1">• 任何设备 / 微信 / iPad 打开即见批注</text>
+    <rect x="20" y="128" width="150" height="18" rx="9" fill="#0d2e26"/>
+    <text x="95" y="140.5" text-anchor="middle" class="mono" font-size="9.5" fill="#6ee7b7">SINGLE + BATCH READY</text>
+  </g>
+
+  <!-- Simulated Live Terminal -->
+  <g transform="translate(46, 272)">
+    <rect width="1108" height="118" rx="10" fill="#070b14" stroke="#1e293b" stroke-width="1.2"/>
+    <circle cx="20" cy="18" r="4.5" fill="#ef4444"/>
+    <circle cx="36" cy="18" r="4.5" fill="#f59e0b"/>
+    <circle cx="52" cy="18" r="4.5" fill="#10b981"/>
+    <text x="70" y="22" class="mono" font-size="11" fill="#64748b">zotero-margin-export v1.0.0 · pure local PyMuPDF exporter</text>
+    <line x1="0" y1="32" x2="1108" y2="32" stroke="#1e293b" stroke-width="1"/>
+
+    <text x="20" y="52" class="mono" font-size="12" fill="#fbbf24">$ <tspan fill="#e2e8f0">python scripts/run_export.py doctor</tspan>                                                <tspan fill="#34d399"># PyMuPDF + Zotero dir ✓</tspan></text>
+    <text x="20" y="70" class="mono" font-size="12" fill="#fbbf24">$ <tspan fill="#e2e8f0">python scripts/run_export.py list --collection PolarDepth_GS</tspan>                       <tspan fill="#34d399"># find annotated PDFs ✓</tspan></text>
+    <text x="20" y="88" class="mono" font-size="12" fill="#38bdf8">$ <tspan fill="#e2e8f0">python scripts/run_export.py export --query "NeRSP" --out NeRSP.annotated.pdf</tspan>     <tspan fill="#34d399"># sidebar cards built ✓</tspan></text>
+    <text x="20" y="106" class="mono" font-size="12" fill="#34d399">$ <tspan fill="#e2e8f0">python scripts/run_export.py export --collection "Tier 1" --out-dir ./exported</tspan>    <tspan fill="#34d399"># batch done (0 errors) ✓</tspan></text>
+  </g>
+</svg>
